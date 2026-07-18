@@ -1,0 +1,767 @@
+{
+  "info": {
+    "name": "App Backend — Dating App API",
+    "_postman_id": "a1b2c3d4-0000-4000-8000-000000000001",
+    "description": "Complete API + Socket reference for the dating app backend, covering all four roadmap tiers (Matching, Safety, Compatibility/Safe-Dating, Engagement & Monetization).\n\n## Setup\n1. Run the backend: `npm run dev` (http://localhost:3000)\n2. Set the `host` variable if not on localhost:3000.\n3. Run **Auth → Send OTP**, then **Verify OTP**, then **Register** (or **Login**). Tokens are captured automatically into collection variables, so every protected request just works.\n4. Some flows need extra state first: **Discovery & Matching** (targetId/matchId), **Trusted Contacts → Add Trusted Contact** (contactId, needed before Safe-Date Toolkit), **Billing → Subscribe** (needed before Boost, since it's premium-gated).\n\n## Auth model\nAll protected endpoints use `Authorization: Bearer {{token}}`, set at the collection level. The Auth folder is unauthenticated.\n\n## Stubbed integrations\n**Billing** and **Devices (push notifications)** are stubs — no real Stripe/FCM call is made; see the README's 'Stubbed Integrations' section for the swap-in points. **Generate Icebreaker** is template-based, not a live Claude API call.\n\n## Sockets\nSee the **WebSocket / Socket.IO** folder description for every realtime event. Postman cannot execute Socket.IO from a shared collection — use the bundled `test-socket.html` for live socket testing.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "host", "value": "http://localhost:3000" },
+    { "key": "baseUrl", "value": "{{host}}/api/v1" },
+    { "key": "phone", "value": "+959123456789" },
+    { "key": "email", "value": "getsohit88@gmail.com" },
+    { "key": "otp", "value": "" },
+    { "key": "tempToken", "value": "" },
+    { "key": "token", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "targetId", "value": "" },
+    { "key": "matchId", "value": "" },
+    { "key": "conversationId", "value": "" },
+    { "key": "messageId", "value": "" },
+    { "key": "contactId", "value": "" },
+    { "key": "dateId", "value": "" },
+    { "key": "deviceToken", "value": "test-device-token-123" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{host}}/health", "host": ["{{host}}"], "path": ["health"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Send OTP (Phone)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.otp) { pm.collectionVariables.set('otp', r.data.otp); console.log('Saved otp:', r.data.otp); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"{{phone}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/send-otp", "host": ["{{baseUrl}}"], "path": ["auth", "send-otp"] },
+            "description": "Sends a 6-digit OTP. In development the OTP is returned in the response and auto-saved to {{otp}}. Provide `phone`, `email`, or both."
+          }
+        },
+        {
+          "name": "Send OTP (Email)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.otp) { pm.collectionVariables.set('otp', r.data.otp); console.log('Saved otp:', r.data.otp); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/send-otp", "host": ["{{baseUrl}}"], "path": ["auth", "send-otp"] },
+            "description": "Email-only registration. OTP is emailed (Gmail SMTP) and, in dev, returned + auto-saved to {{otp}}."
+          }
+        },
+        {
+          "name": "Verify OTP (Phone)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.tempToken) { pm.collectionVariables.set('tempToken', r.data.tempToken); console.log('Saved tempToken'); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"otp\": \"{{otp}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/verify-otp", "host": ["{{baseUrl}}"], "path": ["auth", "verify-otp"] },
+            "description": "Verifies the OTP and returns a short-lived tempToken (auto-saved) used by Register."
+          }
+        },
+        {
+          "name": "Verify OTP (Email)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.tempToken) { pm.collectionVariables.set('tempToken', r.data.tempToken); console.log('Saved tempToken'); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"{{otp}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/verify-otp", "host": ["{{baseUrl}}"], "path": ["auth", "verify-otp"] }
+          }
+        },
+        {
+          "name": "Register (form-data + photos)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.token) { pm.collectionVariables.set('token', r.data.token); console.log('Saved token'); }",
+                  "if (r.data && r.data.user) { pm.collectionVariables.set('userId', r.data.user.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "tempToken", "value": "{{tempToken}}", "type": "text" },
+                { "key": "firstName", "value": "Sohit", "type": "text" },
+                { "key": "dateOfBirth", "value": "1996-05-20", "type": "text" },
+                { "key": "gender", "value": "Male", "type": "text" },
+                { "key": "interestedIn", "value": "Everyone", "type": "text" },
+                { "key": "city", "value": "Yangon", "type": "text" },
+                { "key": "bio", "value": "Coffee, code, and long walks. This bio is intentionally over fifty characters long.", "type": "text" },
+                { "key": "interests", "value": "[\"Music\",\"Movies\",\"Coding\",\"Travel\",\"Coffee\"]", "type": "text" },
+                { "key": "relationshipGoal", "value": "Casual Dating", "type": "text" },
+                { "key": "password", "value": "secret123", "type": "text" },
+                { "key": "email", "value": "{{email}}", "type": "text" },
+                { "key": "location", "value": "{\"city\":\"Yangon\",\"coordinates\":{\"lat\":16.8661,\"lng\":96.1951}}", "type": "text" },
+                { "key": "lifestyle", "value": "{\"smoking\":\"Never\",\"drinking\":\"Socially\"}", "type": "text" },
+                { "key": "photos", "type": "file", "src": [] },
+                { "key": "voiceIntro", "type": "file", "src": [] }
+              ]
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] },
+            "description": "Multipart registration. Attach at least 1 image to the `photos` field (JPEG/PNG/WebP). `voiceIntro` is optional. Array/object fields (interests, location, lifestyle) are JSON strings. Saves {{token}} and {{userId}}."
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.token) { pm.collectionVariables.set('token', r.data.token); console.log('Saved token'); }",
+                  "if (r.data && r.data.user) { pm.collectionVariables.set('userId', r.data.user.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"identifier\": \"{{phone}}\",\n  \"password\": \"secret123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "description": "`identifier` accepts a phone number or email. Saves {{token}} and {{userId}}."
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"{{phone}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/forgot-password", "host": ["{{baseUrl}}"], "path": ["auth", "forgot-password"] }
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"otp\": \"{{otp}}\",\n  \"newPassword\": \"newSecret123\",\n  \"confirmPassword\": \"newSecret123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/reset-password", "host": ["{{baseUrl}}"], "path": ["auth", "reset-password"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Get Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/me", "host": ["{{baseUrl}}"], "path": ["users", "me"] }
+          }
+        },
+        {
+          "name": "Update Privacy",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"invisibleMode\": true,\n  \"hideDistance\": false,\n  \"pauseDiscovery\": false\n}" },
+            "url": { "raw": "{{baseUrl}}/users/me/privacy", "host": ["{{baseUrl}}"], "path": ["users", "me", "privacy"] },
+            "description": "Partial update. Allowed boolean keys: hideAge, hideDistance, hideOnlineStatus, hideLastSeen, pauseDiscovery, disableCrossedPaths, invisibleMode."
+          }
+        },
+        {
+          "name": "Delete Account (GDPR)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/me", "host": ["{{baseUrl}}"], "path": ["users", "me"] },
+            "description": "Irreversible. Wipes the user and all swipes, matches, blocks, reports, conversations, messages, trusted contacts, safe dates, devices, profile views, and uploaded media."
+          }
+        },
+        {
+          "name": "Get My Viewers (Who-viewed-me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/me/viewers", "host": ["{{baseUrl}}"], "path": ["users", "me", "viewers"] },
+            "description": "Free tier: { premiumRequired: true, count }. Premium tier: { premiumRequired: false, count, viewers: [{ user, viewedAt }] }."
+          }
+        },
+        {
+          "name": "Get Compatibility",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/{{targetId}}/compatibility", "host": ["{{baseUrl}}"], "path": ["users", "{{targetId}}", "compatibility"] },
+            "description": "Weighted compatibility score (0-100) against another user. 403 if either has blocked the other."
+          }
+        },
+        {
+          "name": "View Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/{{targetId}}", "host": ["{{baseUrl}}"], "path": ["users", "{{targetId}}"] },
+            "description": "Records a profile view (unless viewing yourself), which powers Get My Viewers above. 403 if either side has blocked the other."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Discovery & Matching",
+      "item": [
+        {
+          "name": "Get Discovery Deck",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.profiles && r.data.profiles.length) { pm.collectionVariables.set('targetId', r.data.profiles[0].id); console.log('Saved targetId:', r.data.profiles[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/discovery?limit=20&offset=0",
+              "host": ["{{baseUrl}}"],
+              "path": ["discovery"],
+              "query": [
+                { "key": "limit", "value": "20" },
+                { "key": "offset", "value": "0" }
+              ]
+            },
+            "description": "Scored candidate deck, nearest-first, coordinates stripped. Saves the first profile id to {{targetId}}."
+          }
+        },
+        {
+          "name": "Swipe — Like",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.conversationId) { pm.collectionVariables.set('conversationId', r.data.conversationId); console.log('It is a match! conversationId saved'); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"targetId\": \"{{targetId}}\",\n  \"action\": \"like\"\n}" },
+            "url": { "raw": "{{baseUrl}}/swipes", "host": ["{{baseUrl}}"], "path": ["swipes"] },
+            "description": "action ∈ like | pass | superlike. On a mutual like the response includes `matched: true` and a `conversationId` (auto-saved)."
+          }
+        },
+        {
+          "name": "Swipe — Pass",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"targetId\": \"{{targetId}}\",\n  \"action\": \"pass\"\n}" },
+            "url": { "raw": "{{baseUrl}}/swipes", "host": ["{{baseUrl}}"], "path": ["swipes"] }
+          }
+        },
+        {
+          "name": "Swipe — Superlike",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"targetId\": \"{{targetId}}\",\n  \"action\": \"superlike\"\n}" },
+            "url": { "raw": "{{baseUrl}}/swipes", "host": ["{{baseUrl}}"], "path": ["swipes"] }
+          }
+        },
+        {
+          "name": "Rewind Last Swipe",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/swipes/rewind", "host": ["{{baseUrl}}"], "path": ["swipes", "rewind"] },
+            "description": "Undoes your most recent swipe. If it had created a match, the match is deactivated."
+          }
+        },
+        {
+          "name": "List Matches",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.matches && r.data.matches.length) {",
+                  "  pm.collectionVariables.set('matchId', r.data.matches[0].match.id);",
+                  "  if (r.data.matches[0].match.conversationId) pm.collectionVariables.set('conversationId', r.data.matches[0].match.conversationId);",
+                  "  console.log('Saved matchId + conversationId');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/matches", "host": ["{{baseUrl}}"], "path": ["matches"] },
+            "description": "Mutual matches with the other person's public profile. Saves {{matchId}} and {{conversationId}}."
+          }
+        },
+        {
+          "name": "Unmatch",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/matches/{{matchId}}", "host": ["{{baseUrl}}"], "path": ["matches", "{{matchId}}"] },
+            "description": "Deactivates the match and locks the conversation (further messaging is blocked)."
+          }
+        },
+        {
+          "name": "Likes Received",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/likes/received", "host": ["{{baseUrl}}"], "path": ["likes", "received"] },
+            "description": "People who liked you but whom you haven't swiped on yet."
+          }
+        },
+        {
+          "name": "Get Daily Picks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/discovery/daily-picks", "host": ["{{baseUrl}}"], "path": ["discovery", "daily-picks"] },
+            "description": "Small (5), compatibility-ranked subset of the discovery pool. Computed live — not cached."
+          }
+        },
+        {
+          "name": "Generate Icebreaker",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/matches/{{matchId}}/icebreaker", "host": ["{{baseUrl}}"], "path": ["matches", "{{matchId}}", "icebreaker"] },
+            "description": "Template-based (not live-AI) opener suggestions from shared interests/prompts/personality/lifestyle. 403 if the match isn't active or you're not a member."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Compatibility & Proximity",
+      "item": [
+        {
+          "name": "Get Crossed Paths",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/crossed-paths?limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["crossed-paths"],
+              "query": [{ "key": "limit", "value": "20" }]
+            },
+            "description": "Recent crossed-paths (from the location socket), deduped per user, blocked users excluded, distance bucketed to the nearest 50m."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trusted Contacts",
+      "item": [
+        {
+          "name": "Add Trusted Contact",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.contact) { pm.collectionVariables.set('contactId', r.data.contact.id); console.log('Saved contactId'); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Mom\",\n  \"phone\": \"+959123456789\",\n  \"email\": \"mom@example.com\",\n  \"relationship\": \"Parent\"\n}" },
+            "url": { "raw": "{{baseUrl}}/trusted-contacts", "host": ["{{baseUrl}}"], "path": ["trusted-contacts"] },
+            "description": "name + at least one of phone/email required. Max 5 per user. Saves {{contactId}}."
+          }
+        },
+        {
+          "name": "List Trusted Contacts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/trusted-contacts", "host": ["{{baseUrl}}"], "path": ["trusted-contacts"] }
+          }
+        },
+        {
+          "name": "Delete Trusted Contact",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/trusted-contacts/{{contactId}}", "host": ["{{baseUrl}}"], "path": ["trusted-contacts", "{{contactId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Safe-Date Toolkit",
+      "item": [
+        {
+          "name": "Create Safe Date",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.date) { pm.collectionVariables.set('dateId', r.data.date.id); console.log('Saved dateId'); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"location\": { \"label\": \"Cafe Downtown\", \"lat\": 16.8661, \"lng\": 96.1951 },\n  \"scheduledAt\": \"2026-07-01T18:00:00.000Z\",\n  \"checkinDueAt\": \"2026-07-01T21:00:00.000Z\",\n  \"trustedContactIds\": [\"{{contactId}}\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/dates", "host": ["{{baseUrl}}"], "path": ["dates"] },
+            "description": "Requires at least one trusted contact. checkinDueAt must be after scheduledAt and in the future. Saves {{dateId}}."
+          }
+        },
+        {
+          "name": "List Safe Dates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/dates", "host": ["{{baseUrl}}"], "path": ["dates"] }
+          }
+        },
+        {
+          "name": "Check In",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/dates/{{dateId}}/checkin", "host": ["{{baseUrl}}"], "path": ["dates", "{{dateId}}", "checkin"] },
+            "description": "Marks the date checked_in. Only the owner can check in."
+          }
+        },
+        {
+          "name": "Trigger SOS",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/dates/{{dateId}}/sos", "host": ["{{baseUrl}}"], "path": ["dates", "{{dateId}}", "sos"] },
+            "description": "Panic button — marks the date sos and immediately emails every trusted contact on it."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chat (REST)",
+      "item": [
+        {
+          "name": "Start / Get Conversation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.conversation) { pm.collectionVariables.set('conversationId', r.data.conversation.id); console.log('Saved conversationId'); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"recipientId\": \"{{targetId}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/chats", "host": ["{{baseUrl}}"], "path": ["chats"] },
+            "description": "Match-gated: only works if you have an active match with the recipient. Saves {{conversationId}}."
+          }
+        },
+        {
+          "name": "List Conversations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/chats", "host": ["{{baseUrl}}"], "path": ["chats"] }
+          }
+        },
+        {
+          "name": "Get Messages",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.messages && r.data.messages.length) { pm.collectionVariables.set('messageId', r.data.messages[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/chats/{{conversationId}}/messages?limit=30",
+              "host": ["{{baseUrl}}"],
+              "path": ["chats", "{{conversationId}}", "messages"],
+              "query": [
+                { "key": "limit", "value": "30" },
+                { "key": "cursor", "value": "", "disabled": true }
+              ]
+            },
+            "description": "Cursor-paginated history (newest-first cursor). Pass the returned nextCursor as `cursor` to load older messages."
+          }
+        },
+        {
+          "name": "Delete Conversation",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/chats/{{conversationId}}", "host": ["{{baseUrl}}"], "path": ["chats", "{{conversationId}}"] }
+          }
+        },
+        {
+          "name": "Delete (Unsend) Message",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/chats/{{conversationId}}/messages/{{messageId}}", "host": ["{{baseUrl}}"], "path": ["chats", "{{conversationId}}", "messages", "{{messageId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Safety",
+      "item": [
+        {
+          "name": "Block User",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": \"{{targetId}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/blocks", "host": ["{{baseUrl}}"], "path": ["blocks"] },
+            "description": "Blocks a user: removes both from each other's discovery, deactivates any match, and locks the conversation."
+          }
+        },
+        {
+          "name": "List Blocked",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/blocks", "host": ["{{baseUrl}}"], "path": ["blocks"] }
+          }
+        },
+        {
+          "name": "Unblock User",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/blocks/{{targetId}}", "host": ["{{baseUrl}}"], "path": ["blocks", "{{targetId}}"] }
+          }
+        },
+        {
+          "name": "Report User",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": \"{{targetId}}\",\n  \"reason\": \"harassment\",\n  \"details\": \"Sending inappropriate messages\"\n}" },
+            "url": { "raw": "{{baseUrl}}/reports", "host": ["{{baseUrl}}"], "path": ["reports"] },
+            "description": "reason ∈ spam | harassment | inappropriate_photos | fake_profile | underage | offline_behavior | scam_or_fraud | other. Optional: details, messageId."
+          }
+        },
+        {
+          "name": "List My Reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/reports", "host": ["{{baseUrl}}"], "path": ["reports"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Billing (stub subscriptions)",
+      "description": "No real payment processor is wired up yet — subscribe/cancel set the tier directly. See README 'Stubbed Integrations'.",
+      "item": [
+        {
+          "name": "Subscribe (Premium)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"tier\": \"premium\",\n  \"days\": 30\n}" },
+            "url": { "raw": "{{baseUrl}}/billing/subscribe", "host": ["{{baseUrl}}"], "path": ["billing", "subscribe"] },
+            "description": "days defaults to 30. tier: \"free\" is equivalent to Cancel."
+          }
+        },
+        {
+          "name": "Cancel Subscription",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/billing/cancel", "host": ["{{baseUrl}}"], "path": ["billing", "cancel"] },
+            "description": "Reverts to the free tier immediately."
+          }
+        },
+        {
+          "name": "Get Billing Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/billing/status", "host": ["{{baseUrl}}"], "path": ["billing", "status"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Boost / Spotlight",
+      "description": "Premium-only. Elevates you to the top of other users' discovery decks for a limited window.",
+      "item": [
+        {
+          "name": "Activate Boost",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/boost/activate", "host": ["{{baseUrl}}"], "path": ["boost", "activate"] },
+            "description": "403 if you're not premium. Sets a 30-minute boost window."
+          }
+        },
+        {
+          "name": "Get Boost Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/boost/status", "host": ["{{baseUrl}}"], "path": ["boost", "status"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Devices (stub push notifications)",
+      "description": "No real FCM/APNs call is made yet — see README 'Stubbed Integrations'. Push \"sends\" are triggered automatically on a new match and on a new chat message.",
+      "item": [
+        {
+          "name": "Register Device",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"token\": \"{{deviceToken}}\",\n  \"platform\": \"android\"\n}" },
+            "url": { "raw": "{{baseUrl}}/devices", "host": ["{{baseUrl}}"], "path": ["devices"] },
+            "description": "platform ∈ ios | android | web. Re-registering the same token is idempotent (upsert)."
+          }
+        },
+        {
+          "name": "Unregister Device",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/devices/{{deviceToken}}", "host": ["{{baseUrl}}"], "path": ["devices", "{{deviceToken}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "WebSocket / Socket.IO (reference)",
+      "description": "Realtime layer (Socket.IO 4). Postman cannot execute Socket.IO handshakes from a shared v2.1 collection — use the bundled `test-socket.html` for live testing. This folder documents every event.\n\n## Connection\n```js\nconst socket = io('http://localhost:3000', {\n  auth: { token: '<JWT from login/register>' },\n  transports: ['websocket']\n});\n```\nOn connect the socket auto-joins a personal room `user:<userId>` so messages reach you without joining per-conversation rooms.\n\n---\n## Location events\n**emit** `location:update` → `{ lat, lng }`  — update your position (debounced DB write every 30s, flushed on disconnect)\n**on** `nearby:users` → `{ users:[{id,firstName,age,city,photos,distance}], count, updatedAt }`\n**on** `paths:crossed` → `{ user:{id,firstName,age,city,photos}, distance, crossedAt }`  (sent to both users within 500m)\n\n---\n## Chat events (all match-gated)\n**emit** `chat:send` → `{ conversationId, content, type?, mediaUrl? }`  (type: text|image|voice)\n**on** `chat:message` → `{ message:{ id, conversationId, senderId, content, type, mediaUrl, readAt, createdAt } }`  (sent to both sender + recipient)\n\n**emit** `chat:typing` → `{ conversationId }`\n**on** `chat:typing` → `{ conversationId, userId, firstName }`\n\n**emit** `chat:typing:stop` → `{ conversationId }`\n**on** `chat:typing:stop` → `{ conversationId, userId }`\n\n**emit** `chat:read` → `{ conversationId }`  (mark all unread as read)\n**on** `chat:read` → `{ conversationId, readAt }`  (read receipt to the other user)\n\n**emit** `chat:delete` → `{ conversationId, messageId }`\n**on** `chat:deleted` → `{ conversationId, messageId }`  (sent to both users)\n\n**on** `chat:error` → `{ event, message }`  (e.g. 'You can only message your matches')",
+      "item": [
+        {
+          "name": "Socket Connection (info only — not executable)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{host}}/socket.io/?EIO=4&transport=polling", "host": ["{{host}}"], "path": ["socket.io", ""], "query": [{ "key": "EIO", "value": "4" }, { "key": "transport", "value": "polling" }] },
+            "description": "This is the Socket.IO polling handshake endpoint (informational). For real socket testing use test-socket.html. A 401 here is expected without a token in the auth handshake."
+          }
+        }
+      ]
+    }
+  ]
+}

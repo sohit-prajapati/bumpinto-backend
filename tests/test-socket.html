@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Socket Location Tester</title>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #0f0f13; color: #e2e8f0; min-height: 100vh; padding: 24px; }
+
+    h1 { font-size: 1.25rem; font-weight: 700; margin-bottom: 20px; color: #fff; }
+
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 16px; }
+
+    .card {
+      background: #1a1a24;
+      border: 1px solid #2a2a3a;
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h2 { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: #7c7c9a; margin-bottom: 14px; }
+
+    label { display: block; font-size: 0.8rem; color: #9090b0; margin-bottom: 4px; margin-top: 12px; }
+    label:first-of-type { margin-top: 0; }
+
+    input, textarea {
+      width: 100%;
+      background: #0f0f18;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 0.85rem;
+      padding: 8px 10px;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus, textarea:focus { border-color: #6366f1; }
+    textarea { resize: vertical; height: 72px; font-family: monospace; font-size: 0.78rem; }
+
+    .row { display: flex; gap: 8px; }
+    .row input { flex: 1; }
+
+    button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: none; border-radius: 8px; cursor: pointer; font-size: 0.83rem; font-weight: 600;
+      padding: 9px 16px; transition: opacity .15s, background .15s;
+    }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+
+    .btn-primary { background: #6366f1; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #4f46e5; }
+    .btn-danger  { background: #ef4444; color: #fff; }
+    .btn-danger:hover:not(:disabled)  { background: #dc2626; }
+    .btn-ghost   { background: #2a2a3a; color: #c0c0d8; }
+    .btn-ghost:hover:not(:disabled)   { background: #33334a; }
+    .btn-sm { padding: 6px 12px; font-size: 0.78rem; }
+
+    .status-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .dot.disconnected { background: #52525b; }
+    .dot.connecting   { background: #f59e0b; animation: pulse 1s infinite; }
+    .dot.connected    { background: #22c55e; }
+    .dot.error        { background: #ef4444; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+    .status-text { font-size: 0.83rem; }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+    /* Coord controls */
+    .coord-display {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;
+    }
+    .coord-box {
+      background: #0f0f18; border: 1px solid #2a2a3a; border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .coord-box span:first-child { display: block; font-size: 0.68rem; color: #6060a0; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+    .coord-box span:last-child  { font-size: 1rem; font-weight: 700; font-family: monospace; color: #a5b4fc; }
+
+    .nudge-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      width: 120px; margin: 0 auto 12px;
+    }
+    .nudge-grid button { padding: 6px; font-size: 1rem; background: #2a2a3a; }
+    .nudge-grid button:hover:not(:disabled) { background: #33334a; }
+    .nudge-center { display: flex; align-items: center; justify-content: center; }
+
+    .interval-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.82rem; }
+    .interval-row input { width: 60px; text-align: center; }
+
+    /* Log */
+    .log-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    #log {
+      background: #0a0a12; border: 1px solid #1e1e2e; border-radius: 8px;
+      padding: 12px; height: 480px; overflow-y: auto;
+      font-family: monospace; font-size: 0.78rem; line-height: 1.55;
+    }
+    .log-entry { padding: 2px 0; border-bottom: 1px solid #12121c; }
+    .log-entry:last-child { border-bottom: none; }
+    .log-time { color: #44445a; margin-right: 8px; }
+    .log-tag  { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; margin-right: 6px; }
+    .tag-emit     { background: #1e2d5a; color: #818cf8; }
+    .tag-recv     { background: #14432a; color: #4ade80; }
+    .tag-system   { background: #2d1d0a; color: #f59e0b; }
+    .tag-error    { background: #3b0a0a; color: #f87171; }
+
+    /* Nearby users */
+    #nearby-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .user-chip {
+      background: #0f0f18; border: 1px solid #2a2a3a; border-radius: 8px;
+      padding: 10px 12px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .user-name { font-weight: 600; font-size: 0.85rem; }
+    .user-dist { font-size: 0.75rem; color: #6366f1; font-weight: 700; }
+    .empty-state { color: #44445a; font-size: 0.8rem; text-align: center; padding: 24px 0; }
+
+    /* Crossed paths */
+    #crossed-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-height: 200px; overflow-y: auto; }
+    .crossed-chip {
+      background: #1a0f2e; border: 1px solid #3b1e6e; border-radius: 8px;
+      padding: 8px 12px;
+    }
+    .crossed-chip .cname { font-weight: 600; font-size: 0.83rem; color: #c084fc; }
+    .crossed-chip .cdist { font-size: 0.75rem; color: #9090b0; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <h1>Socket Location Tester</h1>
+
+  <div class="grid">
+    <!-- LEFT PANEL -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+
+      <!-- Connection -->
+      <div class="card">
+        <h2>Connection</h2>
+        <div class="status-row">
+          <div class="dot disconnected" id="status-dot"></div>
+          <span class="status-text" id="status-text">Disconnected</span>
+        </div>
+
+        <label>Server URL</label>
+        <input id="server-url" value="http://localhost:3000" />
+
+        <label>JWT Token</label>
+        <textarea id="jwt-token" placeholder="Paste your Bearer token here (without 'Bearer ' prefix)"></textarea>
+
+        <div class="actions">
+          <button class="btn-primary" id="btn-connect">Connect</button>
+          <button class="btn-danger" id="btn-disconnect" disabled>Disconnect</button>
+        </div>
+      </div>
+
+      <!-- Location Controls -->
+      <div class="card">
+        <h2>Location</h2>
+
+        <div class="coord-display">
+          <div class="coord-box">
+            <span>Latitude</span>
+            <span id="disp-lat">—</span>
+          </div>
+          <div class="coord-box">
+            <span>Longitude</span>
+            <span id="disp-lng">—</span>
+          </div>
+        </div>
+
+        <label>Set coordinates manually</label>
+        <div class="row">
+          <input id="input-lat" type="number" step="0.0001" placeholder="Lat (e.g. 16.8661)" />
+          <input id="input-lng" type="number" step="0.0001" placeholder="Lng (e.g. 96.1951)" />
+        </div>
+
+        <div class="actions" style="margin-top:12px;">
+          <button class="btn-ghost btn-sm" id="btn-gps">📍 Use GPS</button>
+          <button class="btn-primary btn-sm" id="btn-set-coords">Set</button>
+        </div>
+
+        <div style="margin-top:16px;text-align:center;">
+          <p style="font-size:0.75rem;color:#6060a0;margin-bottom:8px;">Nudge (±0.001°)</p>
+          <div class="nudge-grid">
+            <div></div>
+            <button onclick="nudge(0.001,0)" title="North">↑</button>
+            <div></div>
+            <button onclick="nudge(0,-0.001)" title="West">←</button>
+            <div class="nudge-center" style="font-size:0.65rem;color:#6060a0;">MOVE</div>
+            <button onclick="nudge(0,0.001)" title="East">→</button>
+            <div></div>
+            <button onclick="nudge(-0.001,0)" title="South">↓</button>
+            <div></div>
+          </div>
+        </div>
+
+        <div class="interval-row">
+          <span>Auto-send every</span>
+          <input id="interval-ms" type="number" value="3000" min="500" step="500" />
+          <span>ms</span>
+          <button class="btn-ghost btn-sm" id="btn-auto" style="margin-left:auto;">▶ Start</button>
+        </div>
+
+        <div class="actions" style="margin-top:12px;">
+          <button class="btn-primary" id="btn-send" disabled>Send location:update</button>
+        </div>
+      </div>
+
+      <!-- Nearby Users -->
+      <div class="card">
+        <h2>Nearby Users <span id="nearby-count" style="color:#6366f1;"></span></h2>
+        <div id="nearby-list"><p class="empty-state">No nearby users yet</p></div>
+      </div>
+
+      <!-- Paths Crossed -->
+      <div class="card">
+        <h2>Paths Crossed</h2>
+        <div id="crossed-list"><p class="empty-state">No crossings yet</p></div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT PANEL — Event Log -->
+    <div class="card" style="display:flex;flex-direction:column;">
+      <div class="log-header">
+        <h2 style="margin:0;">Event Log</h2>
+        <button class="btn-ghost btn-sm" onclick="clearLog()">Clear</button>
+      </div>
+      <div id="log"></div>
+    </div>
+  </div>
+
+<script>
+  let socket = null;
+  let currentLat = null;
+  let currentLng = null;
+  let autoTimer  = null;
+  let autoRunning = false;
+
+  const $ = id => document.getElementById(id);
+
+  // ── Logging ────────────────────────────────────────────────────────────────
+  function log(tag, tagClass, message) {
+    const el  = document.createElement('div');
+    el.className = 'log-entry';
+    const now = new Date().toLocaleTimeString('en-US', { hour12: false });
+    const text = typeof message === 'object' ? JSON.stringify(message, null, 2) : message;
+    el.innerHTML = `<span class="log-time">${now}</span><span class="log-tag ${tagClass}">${tag}</span>${escHtml(text)}`;
+    const log = $('log');
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function clearLog() { $('log').innerHTML = ''; }
+
+  // ── Status dot ─────────────────────────────────────────────────────────────
+  function setStatus(state, text) {
+    const dot = $('status-dot');
+    dot.className = `dot ${state}`;
+    $('status-text').textContent = text;
+  }
+
+  // ── Coordinates ────────────────────────────────────────────────────────────
+  function setCoords(lat, lng) {
+    currentLat = parseFloat(lat.toFixed(6));
+    currentLng = parseFloat(lng.toFixed(6));
+    $('disp-lat').textContent = currentLat;
+    $('disp-lng').textContent = currentLng;
+    $('input-lat').value = currentLat;
+    $('input-lng').value = currentLng;
+  }
+
+  function nudge(dLat, dLng) {
+    if (currentLat === null) { log('WARN','tag-error','Set coordinates first'); return; }
+    setCoords(currentLat + dLat, currentLng + dLng);
+    if (socket?.connected) sendLocation();
+  }
+
+  // ── Connect ────────────────────────────────────────────────────────────────
+  $('btn-connect').addEventListener('click', () => {
+    const url   = $('server-url').value.trim();
+    const token = $('jwt-token').value.trim();
+    if (!token) { log('ERROR','tag-error','Paste a JWT token first'); return; }
+
+    setStatus('connecting', 'Connecting…');
+    log('SYS','tag-system', `Connecting to ${url}`);
+
+    socket = io(url, {
+      auth: { token },
+      transports: ['websocket'],
+    });
+
+    socket.on('connect', () => {
+      setStatus('connected', `Connected  ·  ${socket.id}`);
+      log('SYS','tag-system', `Connected with id ${socket.id}`);
+      $('btn-connect').disabled    = true;
+      $('btn-disconnect').disabled = false;
+      $('btn-send').disabled       = false;
+    });
+
+    socket.on('connect_error', err => {
+      setStatus('error', `Error: ${err.message}`);
+      log('ERROR','tag-error', `connect_error → ${err.message}`);
+    });
+
+    socket.on('disconnect', reason => {
+      setStatus('disconnected', 'Disconnected');
+      log('SYS','tag-system', `Disconnected: ${reason}`);
+      $('btn-connect').disabled    = false;
+      $('btn-disconnect').disabled = true;
+      $('btn-send').disabled       = true;
+      stopAuto();
+    });
+
+    socket.on('nearby:users', data => {
+      log('RECV','tag-recv', `nearby:users → ${data.count} user(s)`);
+      renderNearby(data.users);
+    });
+
+    socket.on('paths:crossed', data => {
+      log('RECV','tag-recv', `paths:crossed → ${data.user.firstName} @ ${data.distance}m`);
+      renderCrossed(data);
+    });
+
+    // Catch-all for any other server events
+    socket.onAny((event, ...args) => {
+      if (['nearby:users','paths:crossed'].includes(event)) return;
+      log('RECV','tag-recv', `${event} → ${JSON.stringify(args)}`);
+    });
+  });
+
+  $('btn-disconnect').addEventListener('click', () => {
+    stopAuto();
+    socket?.disconnect();
+  });
+
+  // ── Send location ──────────────────────────────────────────────────────────
+  function sendLocation() {
+    if (!socket?.connected) return;
+    if (currentLat === null || currentLng === null) {
+      log('WARN','tag-error','No coordinates set — use GPS or enter manually');
+      return;
+    }
+    const payload = { lat: currentLat, lng: currentLng };
+    socket.emit('location:update', payload);
+    log('EMIT','tag-emit', `location:update → ${JSON.stringify(payload)}`);
+  }
+
+  $('btn-send').addEventListener('click', sendLocation);
+
+  // ── Set coords manually ────────────────────────────────────────────────────
+  $('btn-set-coords').addEventListener('click', () => {
+    const lat = parseFloat($('input-lat').value);
+    const lng = parseFloat($('input-lng').value);
+    if (isNaN(lat) || isNaN(lng)) { log('ERROR','tag-error','Invalid coordinates'); return; }
+    if (lat < -90 || lat > 90)    { log('ERROR','tag-error','Latitude must be -90…90'); return; }
+    if (lng < -180 || lng > 180)  { log('ERROR','tag-error','Longitude must be -180…180'); return; }
+    setCoords(lat, lng);
+    log('SYS','tag-system', `Coordinates set to ${lat}, ${lng}`);
+  });
+
+  // ── GPS ────────────────────────────────────────────────────────────────────
+  $('btn-gps').addEventListener('click', () => {
+    if (!navigator.geolocation) { log('ERROR','tag-error','Geolocation not supported'); return; }
+    log('SYS','tag-system','Requesting GPS…');
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        setCoords(pos.coords.latitude, pos.coords.longitude);
+        log('SYS','tag-system', `GPS → ${pos.coords.latitude}, ${pos.coords.longitude}  (±${Math.round(pos.coords.accuracy)}m)`);
+      },
+      err => log('ERROR','tag-error', `GPS error: ${err.message}`)
+    );
+  });
+
+  // ── Auto-send ──────────────────────────────────────────────────────────────
+  function startAuto() {
+    const ms = parseInt($('interval-ms').value) || 3000;
+    autoTimer = setInterval(sendLocation, ms);
+    autoRunning = true;
+    $('btn-auto').textContent = '⏹ Stop';
+    log('SYS','tag-system', `Auto-send started every ${ms}ms`);
+  }
+
+  function stopAuto() {
+    if (autoTimer) clearInterval(autoTimer);
+    autoTimer = null;
+    autoRunning = false;
+    $('btn-auto').textContent = '▶ Start';
+  }
+
+  $('btn-auto').addEventListener('click', () => {
+    if (!socket?.connected) { log('ERROR','tag-error','Connect first'); return; }
+    if (autoRunning) stopAuto();
+    else startAuto();
+  });
+
+  // ── Render nearby ──────────────────────────────────────────────────────────
+  function renderNearby(users) {
+    const count = users?.length ?? 0;
+    $('nearby-count').textContent = count ? `(${count})` : '';
+    const list = $('nearby-list');
+    if (!count) {
+      list.innerHTML = '<p class="empty-state">No nearby users</p>';
+      return;
+    }
+    list.innerHTML = users.map(u => `
+      <div class="user-chip">
+        <div>
+          <div class="user-name">${escHtml(u.firstName)}, ${u.age}</div>
+          <div style="font-size:0.73rem;color:#6060a0;">${escHtml(u.city)}</div>
+        </div>
+        <div class="user-dist">${u.distance}m</div>
+      </div>
+    `).join('');
+  }
+
+  // ── Render crossed ─────────────────────────────────────────────────────────
+  function renderCrossed(data) {
+    const list = $('crossed-list');
+    const empty = list.querySelector('.empty-state');
+    if (empty) empty.remove();
+
+    const chip = document.createElement('div');
+    chip.className = 'crossed-chip';
+    chip.innerHTML = `
+      <div class="cname">✕ ${escHtml(data.user.firstName)}, ${data.user.age}</div>
+      <div class="cdist">${data.distance}m away · ${new Date(data.crossedAt).toLocaleTimeString()}</div>
+    `;
+    list.prepend(chip);
+  }
+</script>
+</body>
+</html>

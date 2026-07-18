@@ -1,0 +1,278 @@
+{
+  "info": {
+    "name": "App Backend — Admin API",
+    "_postman_id": "b2c3d4e5-0000-4000-8000-000000000002",
+    "description": "Admin-only endpoints (`/api/v1/admin/*`), separate from the main API collection.\n\n## Setup\n1. Run the backend: `npm run dev` (http://localhost:3000)\n2. Set the `host` variable if not on localhost:3000.\n3. Set `adminEmail` / `adminPassword` to an existing account whose email is in the backend's `ADMIN_EMAILS` env var (comma-separated allowlist, restart the server after changing it).\n4. Run **Auth → Login**. The token is captured automatically into `{{token}}`, so every admin request just works.\n5. Run **Users → List Users** to auto-populate `{{userId}}`, or **Reports → List Reports** to auto-populate `{{reportId}}`, before running requests that target a specific one.\n\n## Auth model\nEvery `/admin/*` route runs `requireAuth` (valid JWT — any logged-in account) then `requireAdmin` (the JWT's account email must be in `ADMIN_EMAILS`). There is no separate admin password or second factor — admin access is gated purely by that email allowlist. A non-admin token gets `403 Admin access required` on every route in this collection.\n\n## Audit log\nEvery mutating action below (deactivate/reactivate/delete a user, verify a photo, grant/revoke premium, change a report's status) is recorded in the `admin_actions` table with the acting admin's id — see **Audit Log → List Admin Actions**.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "host", "value": "http://localhost:3000" },
+    { "key": "baseUrl", "value": "{{host}}/api/v1" },
+    { "key": "adminEmail", "value": "app.bumpinto@gmail.com" },
+    { "key": "adminPassword", "value": "password" },
+    { "key": "token", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "reportId", "value": "" },
+    { "key": "eventId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.token) { pm.collectionVariables.set('token', r.data.token); console.log('Saved token'); }",
+                  "if (r.data && r.data.user) { console.log('Logged in as', r.data.user.email, '— subscriptionTier:', r.data.user.subscriptionTier); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"identifier\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "description": "Logs in with the regular account login endpoint — admin status is checked afterwards on each /admin/* call, not here. Saves {{token}}."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "Get My Admin Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/me", "host": ["{{baseUrl}}"], "path": ["admin", "me"] },
+            "description": "Returns the sanitized profile of the currently authenticated admin (password/raw location stripped, same as every other user-returning endpoint)."
+          }
+        },
+        {
+          "name": "Get Dashboard Stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/dashboard", "host": ["{{baseUrl}}"], "path": ["admin", "dashboard"] },
+            "description": "Returns total counts: users, reports, matches."
+          }
+        },
+        {
+          "name": "List Admin Actions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/actions?limit=50",
+              "host": ["{{baseUrl}}"], "path": ["admin", "actions"],
+              "query": [{ "key": "limit", "value": "50" }]
+            },
+            "description": "Audit log — most recent admin actions (adminId, action type, targetId, details, createdAt), newest first."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "List Users",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "const users = r.data && r.data.users;",
+                  "if (users && users.length) { pm.collectionVariables.set('userId', users[0].id); console.log('Saved userId:', users[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users?limit=50&offset=0",
+              "host": ["{{baseUrl}}"], "path": ["admin", "users"],
+              "query": [
+                { "key": "limit", "value": "50" },
+                { "key": "offset", "value": "0" },
+                { "key": "search", "value": "", "disabled": true, "description": "matches firstName / email / phone (case-insensitive substring)" }
+              ]
+            },
+            "description": "Paginated user list (id, firstName, email, phone, isActive, createdAt, subscriptionTier only). Response shape: { users: [...], count }. Auto-saves the first result's id to {{userId}}."
+          }
+        },
+        {
+          "name": "Get User by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}"] },
+            "description": "Full sanitized profile for a single user. Run **List Users** first to populate {{userId}}, or set it manually."
+          }
+        },
+        {
+          "name": "Deactivate User",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}/deactivate", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}", "deactivate"] },
+            "description": "Sets isActive=false. Logged to the audit trail as user.deactivate."
+          }
+        },
+        {
+          "name": "Reactivate User",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}/reactivate", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}", "reactivate"] },
+            "description": "Sets isActive=true. Logged to the audit trail as user.reactivate."
+          }
+        },
+        {
+          "name": "Verify User Photo",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}/verify-photo", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}", "verify-photo"] },
+            "description": "Sets verification.photoVerified=true (merges into the existing verification object). Logged as user.verify_photo."
+          }
+        },
+        {
+          "name": "Grant Premium",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"days\": 30\n}" },
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}/grant-premium", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}", "grant-premium"] },
+            "description": "Reuses billingService.subscribe(). `days` optional, defaults to DEFAULT_PREMIUM_DURATION_DAYS (30). Logged as user.grant_premium."
+          }
+        },
+        {
+          "name": "Revoke Premium",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}/revoke-premium", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}", "revoke-premium"] },
+            "description": "Reuses billingService.cancel() — sets tier back to free. Logged as user.revoke_premium."
+          }
+        },
+        {
+          "name": "Delete User (GDPR)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["admin", "users", "{{userId}}"] },
+            "description": "⚠️ Destructive — wipes the user and everything referencing them (UserStore.deleteWithAllData). Logged as user.delete BEFORE the row is removed, since it won't exist afterward."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "item": [
+        {
+          "name": "List Reports",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.length) { pm.collectionVariables.set('reportId', r.data[0].id); console.log('Saved reportId:', r.data[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports",
+              "host": ["{{baseUrl}}"], "path": ["admin", "reports"],
+              "query": [{ "key": "status", "value": "pending", "disabled": true, "description": "pending | reviewing | resolved | dismissed" }]
+            },
+            "description": "All reports across all users (not just your own — contrast with the user-facing GET /reports). Optional ?status= filter. Auto-saves the first result's id to {{reportId}}."
+          }
+        },
+        {
+          "name": "Set Report Status",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"reviewing\"\n}" },
+            "url": { "raw": "{{baseUrl}}/admin/reports/{{reportId}}/status", "host": ["{{baseUrl}}"], "path": ["admin", "reports", "{{reportId}}", "status"] },
+            "description": "status must be one of: pending | reviewing | resolved | dismissed. Logged as report.status with the from/to values."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Events",
+      "item": [
+        {
+          "name": "List Pending Events",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "const events = r.data && r.data.events;",
+                  "if (events && events.length) { pm.collectionVariables.set('eventId', events[0].id); console.log('Saved eventId:', events[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/events/pending?limit=50&offset=0",
+              "host": ["{{baseUrl}}"], "path": ["admin", "events", "pending"],
+              "query": [{ "key": "limit", "value": "50" }, { "key": "offset", "value": "0" }]
+            },
+            "description": "Events created by premium hosts, hidden from the app until approved or rejected. Auto-saves the first result's id to {{eventId}}."
+          }
+        },
+        {
+          "name": "Approve Event",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/events/{{eventId}}/approve", "host": ["{{baseUrl}}"], "path": ["admin", "events", "{{eventId}}", "approve"] },
+            "description": "Flips status pending → upcoming, making it visible to everyone browsing Events. Logged as event.approve."
+          }
+        },
+        {
+          "name": "Reject Event",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Doesn't meet community guidelines\"\n}" },
+            "url": { "raw": "{{baseUrl}}/admin/events/{{eventId}}/reject", "host": ["{{baseUrl}}"], "path": ["admin", "events", "{{eventId}}", "reject"] },
+            "description": "Flips status pending → rejected. Only ever visible to the host afterward. `reason` is optional, logged as event.reject."
+          }
+        }
+      ]
+    }
+  ]
+}

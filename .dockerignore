@@ -1,0 +1,15 @@
+node_modules
+npm-debug.log
+dist
+.git
+.gitignore
+.env
+.env.*
+Dockerfile*
+README.md
+API_DOCUMENTATION.md
+CLIENT_UI_UX_PLAN.md
+postman
+uploads
+coverage
+*.log
